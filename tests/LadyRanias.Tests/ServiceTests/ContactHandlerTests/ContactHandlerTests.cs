@@ -12,12 +12,13 @@ public sealed class ContactHandlerTests
     private readonly FakeTimeProvider _clock = new(Start);
     private readonly InMemoryContactDatabase _database = new();
     private readonly InMemoryNotificationQueue _queue = new();
+    private readonly NotificationSignal _signal = new();
     private readonly ContactHandler _handler;
 
     public ContactHandlerTests()
     {
         // NullLogger: en logger som ikke skriver noe. Testene bryr seg ikke om loggen.
-        _handler = new ContactHandler(_database, _clock, NullLogger<ContactHandler>.Instance, _queue);
+        _handler = new ContactHandler(_database, _clock, NullLogger<ContactHandler>.Instance, _queue, _signal);
     }
 
     private static CreateContactMessageDto ValidMessage() => new()
@@ -37,6 +38,15 @@ public sealed class ContactHandlerTests
         Assert.AreEqual(ContactStatusEnum.New, all[0].Status);
         Assert.IsNull(all[0].EmailSentAt);
         Assert.AreEqual(Start, all[0].CreatedAt);
+    }
+
+    [TestMethod]
+    public async Task Create_wakes_the_background_job()
+    {
+        await _handler.CreateAsync(ValidMessage(), CancellationToken.None);
+
+        // Signalet er gitt, så ventingen er over med en gang, uten at tiden går.
+        await _signal.WaitAsync(TimeSpan.FromMinutes(5), _clock, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [TestMethod]

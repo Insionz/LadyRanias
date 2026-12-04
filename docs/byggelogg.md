@@ -33,6 +33,7 @@ Steg 1–6 ble gjort før loggen fikk et avsnitt per steg, og står bare i tabel
 | 21 | Lenke til stamtavle hos NRR (katt.nrr.no) | ✅ |
 | 22 | Søk og filter på kull i admin, rasefilter på kullsiden | ✅ |
 | 23 | Ny kattside: rosett på bildet, titler med fullt navn, stamkort, og bildene i full skjerm | ✅ |
+| 24 | Lavere kostnad: appen i ro når ingen bruker den, og halvparten så stor | ✅ |
 
 ## Utsatt til senere
 
@@ -1206,3 +1207,41 @@ lite bilde, trykke, og rulle opp igjen for å se det stort, for hvert bilde.
       med små etiketter.
 
 **Utsatt:** mor og far med bilde.
+
+---
+
+## Steg 24: Lavere kostnad
+
+**Mål:** Etter en måned i drift kostet alt ca. 300 kr. Kostnadsanalysen (Cost Management → Cost analysis, gruppert på
+*Meter*) viste hvor pengene gikk:
+
+| Hva | Kostnad |
+|---|---|
+| Container Apps, vCPU aktiv | 131 kr |
+| Container Apps, minne aktiv | 33 kr |
+| Container Apps, minne i ro | 18 kr |
+| Container Apps, vCPU i ro | 9 kr |
+| Container Registry (Basic) | 39 kr |
+| Tilgjengelighetstesten | 32 kr |
+
+Minne koster det samme aktiv og i ro, så fordelingen 33 mot 18 kr viser at appen var **aktiv to tredjedeler av tiden**,
+med nesten ingen besøkende. Og aktiv vCPU koster **åtte ganger** så mye som vCPU i ro. En replika er bare «i ro» når den
+bruker under 0,01 vCPU, ikke behandler forespørsler og får under 1000 byte/s inn. Det var appen selv som holdt den våken:
+
+- Bakgrunnsjobben spurte køen etter kontaktmeldinger **hvert 10. sekund**, døgnet rundt.
+- Readiness-proben sjekket Table Storage **hvert 15. sekund**.
+- Og hvert av kallene ble sporet og sendt til Application Insights.
+
+- [x] **`NotificationSignal`:** `ContactHandler` vekker bakgrunnsjobben når en melding er lagt i køen, så e-posten går
+      med en gang. Ellers sjekker jobben køen bare hvert 5. minutt, for meldinger som ble liggende (omstart, eller en
+      e-post som feilet og skal prøves igjen). Virker fordi appen er én instans (`maxReplicas = 1`).
+- [x] **Probene hvert minutt** i stedet for hvert 15. og 30. sekund.
+- [x] **Ingen sporing** av køsjekken og helsesjekken: `SuppressInstrumentationScope` fra OpenTelemetry rundt kallene.
+- [x] **0,25 vCPU og 0,5 GiB** i stedet for 0,5 og 1. Prisen er per sekund for det som er satt av.
+- [x] Budsjettvarselet ned fra 300 til 200 kr.
+
+**Etter en uke:** se i den samme visningen om «Idle Usage» har tatt over for «Active Usage».
+
+**Utsatt:** GitHub Container Registry (gratis for public repo) i stedet for Azure Container Registry, sparer 39 kr.
+
+**Det kan være lurt å slå opp:** «Container Apps idle pricing», `SuppressInstrumentationScope`, `System.Threading.Channels`.

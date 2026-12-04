@@ -37,4 +37,4 @@ param emailNotifyAddress = 'kontakt@ladyranias.no'
 
 // Varsler (steg 13, del 3): e-post når siden er nede, ved serverfeil og når et kontaktvarsel feiler.
 param alertEmail = 'insionz@outlook.com'
-param monthlyBudget = 300
+param monthlyBudget = 200

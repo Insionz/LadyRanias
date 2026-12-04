@@ -6,7 +6,8 @@ internal sealed class ContactHandler(
     IContactDatabase database,
     TimeProvider timeProvider,
     ILogger<ContactHandler> logger,
-    INotificationQueue notificationQueue) : IContactHandler
+    INotificationQueue notificationQueue,
+    NotificationSignal notificationSignal) : IContactHandler
 {
     public async Task CreateAsync(CreateContactMessageDto message, CancellationToken cancellationToken)
     {
@@ -36,6 +37,9 @@ internal sealed class ContactHandler(
         // og vises på adminsiden. Bare e-postvarselet uteblir.
         await database.SaveAsync(entity, cancellationToken);
         await notificationQueue.EnqueueAsync(entity.Id, cancellationToken);
+
+        // Vekk bakgrunnsjobben, så e-posten går med en gang i stedet for ved neste runde.
+        notificationSignal.Notify();
     }
 
     public async Task<IReadOnlyList<ContactMessageDto>> GetAllAsync(CancellationToken cancellationToken)
