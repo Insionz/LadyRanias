@@ -199,7 +199,9 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         {
           name: 'ladyranias'
           image: '${registry.properties.loginServer}/ladyranias:${imageTag}'
-          resources: { cpu: json('0.5'), memory: '1Gi' }
+          // Den minste størrelsen. Siden har lite trafikk, og det er bare bildeopplasting som trenger litt minne.
+          // Container Apps tar betalt per sekund for det som er satt av, så dette halverer prisen fra 0,5 vCPU og 1 GiB.
+          resources: { cpu: json('0.25'), memory: '0.5Gi' }
           // __ i navnet betyr : i konfigurasjonen. secretRef henter verdien fra secrets over.
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
@@ -219,7 +221,8 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             // Navnet appen får i Application Insights (cloud_RoleName).
             { name: 'OTEL_SERVICE_NAME', value: 'ladyranias-${environmentName}' }
           ]
-          // Azure spør appen jevnlig om den har det bra (steg 13).
+          // Azure spør appen jevnlig om den har det bra (steg 13). Hvert minutt holder: hver sjekk gjør appen «aktiv»
+          // i Azure, og aktiv tid koster åtte ganger så mye vCPU som tid i ro.
           // Startup:   venter til appen har startet før de andre slår inn (opptil 10 × 3 s = 30 s).
           // Liveness:  svarer ikke /health/live 3 ganger på rad, startes containeren på nytt.
           // Readiness: svarer ikke /health/ready (Table Storage), får containeren ikke trafikk før den svarer igjen.
@@ -228,13 +231,13 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             {
               type: 'Liveness'
               httpGet: { path: '/health/live', port: 8080 }
-              periodSeconds: 30
+              periodSeconds: 60
               failureThreshold: 3
             }
             {
               type: 'Readiness'
               httpGet: { path: '/health/ready', port: 8080 }
-              periodSeconds: 15
+              periodSeconds: 60
               timeoutSeconds: 5
               failureThreshold: 3
             }

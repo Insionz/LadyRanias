@@ -23,7 +23,7 @@ public sealed class ContactNotificationWorkerTests
             .Build();
 
         _worker = new ContactNotificationWorker(
-            _queue, _database, _email, configuration, _clock, NullLogger<ContactNotificationWorker>.Instance);
+            _queue, _database, _email, configuration, _clock, NullLogger<ContactNotificationWorker>.Instance, new NotificationSignal());
     }
 
     private async Task<ContactMessageEntity> SaveAndQueueAsync()

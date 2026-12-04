@@ -18,6 +18,7 @@ public static class ContactComponent
         builder.Services.AddSingleton<IContactDatabase, TableContactDatabase>();
         builder.Services.AddSingleton<IContactHandler, ContactHandler>();
         builder.Services.AddSingleton<INotificationQueue, StorageNotificationQueue>();
+        builder.Services.AddSingleton<NotificationSignal>();
         builder.UseEmailSender();
 
         // Bakgrunnsjobben som sender e-postvarsler. Starter og stopper sammen med appen.

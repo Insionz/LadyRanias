@@ -1,4 +1,5 @@
 using System.Text;
+using OpenTelemetry;
 
 namespace LadyRanias.App.Components.Contact.Impl;
 
@@ -8,6 +9,9 @@ namespace LadyRanias.App.Components.Contact.Impl;
 /// Ingenting går tapt: en hentet melding er bare usynlig i ett minutt. Sletter vi den ikke innen da
 /// (fordi e-posten feilet eller appen krasjet), blir den synlig igjen og prøves på nytt.
 /// Etter MaxAttempts forsøk flyttes den til poison-køen, så en ødelagt melding ikke prøves i det uendelige.
+///
+/// Jobben vekkes av NotificationSignal når en melding legges i køen. I tillegg sjekker den køen hvert FallbackDelay,
+/// for meldinger som ble liggende igjen (appen startet på nytt, eller e-posten feilet og skal prøves igjen).
 /// </summary>
 internal sealed class ContactNotificationWorker(
     INotificationQueue queue,
@@ -15,10 +19,12 @@ internal sealed class ContactNotificationWorker(
     IEmailSender emailSender,
     IConfiguration configuration,
     TimeProvider timeProvider,
-    ILogger<ContactNotificationWorker> logger) : BackgroundService
+    ILogger<ContactNotificationWorker> logger,
+    NotificationSignal signal) : BackgroundService
 {
     public const int MaxAttempts = 5;
-    private static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(10);
+    /// <summary>Hvor ofte køen sjekkes uten å bli vekket. Sjelden, så appen kan være i ro (og billig) i Azure.</summary>
+    private static readonly TimeSpan FallbackDelay = TimeSpan.FromMinutes(5);
 
     /// <summary>Hvor lenge meldinger tas vare på (personvern). Eldre meldinger slettes automatisk.</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromDays(365);
@@ -38,7 +44,13 @@ internal sealed class ContactNotificationWorker(
                     _lastCleanup = timeProvider.GetUtcNow();
                 }
 
-                var processed = await ProcessNextAsync(stoppingToken);
+                // Ikke spor disse kallene i Application Insights. Det ville blitt et kall hvert 5. minutt
+                // døgnet rundt uten noe å se. Feil logges fortsatt.
+                bool processed;
+                using (SuppressInstrumentationScope.Begin())
+                {
+                    processed = await ProcessNextAsync(stoppingToken);
+                }
                 if (processed) continue; // det kan ligge flere, hent neste med en gang
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -52,10 +64,10 @@ internal sealed class ContactNotificationWorker(
                 logger.LogError(ex, "Feil i bakgrunnsjobben for kontaktvarsler");
             }
 
-            // Køen er tom (eller noe feilet): vent litt, så vi ikke spør Storage hundre ganger i sekundet.
+            // Køen er tom (eller noe feilet): vent til noen legger i køen, eller til neste reservesjekk.
             try
             {
-                await Task.Delay(IdleDelay, timeProvider, stoppingToken);
+                await signal.WaitAsync(FallbackDelay, timeProvider, stoppingToken);
             }
             catch (OperationCanceledException)
             {
